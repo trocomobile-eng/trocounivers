@@ -1,9 +1,36 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { execSync } from "node:child_process";
+
+// Tampon de version : la construction ajoute dist/version.json, qui dit de quel enregistrement git vient le site en
+// ligne et s'il a été construit avec des modifications non enregistrées. publier.sh (à la racine du dépôt) s'en sert
+// pour ne jamais effacer du site le travail de l'autre.
+function tamponVersion() {
+  const git = (commande) => {
+    try { return execSync(commande, { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return ""; }
+  };
+  return {
+    name: "tampon-version",
+    apply: "build",
+    generateBundle() {
+      const racine = git("git rev-parse --show-toplevel");
+      const modifie = racine !== "" &&
+        git(`git -C "${racine}" status --porcelain --untracked-files=no -- . ":(exclude).firebase"`) !== "";
+      const tampon = {
+        commit: git("git rev-parse HEAD") || "inconnu",
+        branche: git("git rev-parse --abbrev-ref HEAD") || "inconnue",
+        modifie,
+        construit: new Date().toISOString(),
+      };
+      this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify(tampon, null, 2) + "\n" });
+    },
+  };
+}
 
 export default defineConfig({
   plugins: [
     react(),
+    tamponVersion(),
   ],
   server: {
     port: 5173,
